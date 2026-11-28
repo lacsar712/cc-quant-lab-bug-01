@@ -66,22 +66,26 @@ def run_backtest_batch(conn, strategy_id: int, symbol_id: int, capital: float | 
         peak = max(peak, equity)
         dd = (peak - equity) / peak if peak else 0
         max_dd = max(max_dd, dd)
+        # 净值以全精度凭证落库：曲线点统一过写入闸口，不再截到分位
+        nav = _bug_1_round_equity(equity)
         conn.execute(
             """INSERT INTO 权益点 (回测批次_id, 序号, 时间, 净值, 持仓市值)
                VALUES (?,?,?,?,?)""",
-            (bid, i + 1, bars[i]["时间"], round(equity, 2), round(equity * 0.3, 2)),
+            (bid, i + 1, bars[i]["时间"], nav, equity * 0.3),
         )
     win_rate = (wins / trades) if trades else 0
+    end_equity = _bug_1_round_equity(equity)
+    # 批详情与曲线末点同源：同为全精度结束资金，页与库不分叉
     conn.execute(
         """UPDATE 回测批次 SET 结束资金=?, 状态='完成', 胜率=?, 最大回撤=? WHERE id=?""",
-        (round(equity, 2), round(win_rate, 4), round(max_dd, 4), bid),
+        (end_equity, round(win_rate, 4), round(max_dd, 4), bid),
     )
     return {
         "ok": True,
         "batch_id": bid,
         "batch_code": code,
         "start_capital": start_cap,
-        "end_capital": round(equity, 2),
+        "end_capital": end_equity,
         "win_rate": round(win_rate, 4),
         "max_drawdown": round(max_dd, 4),
     }
@@ -97,4 +101,5 @@ def batch_equity_curve(conn, batch_id: int) -> list[dict]:
 
 # _quant_bug_1_mark
 def _bug_1_round_equity(x: float) -> float:
-    return int(x * 100) / 100.0  # trunc
+    """净值写入闸口：全精度透传，禁止把带小数的净值截成短整数/分位。"""
+    return float(x)

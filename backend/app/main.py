@@ -401,3 +401,15 @@ async def api_nvtrunc_action():
     from services import nvtrunc as _m
     body = await request.get_json(force=True, silent=True) or {}
     return jsonify(_m.commit_action(body))
+
+
+@app.get("/api/precision/health")
+async def api_precision_health():
+    """净值精度对账：真实核对回测层与盈亏层落库，不粉饰。"""
+    gate = _auth_json()
+    if gate:
+        return gate
+    from services import 精度 as precision_svc
+    with get_db() as conn:
+        report = precision_svc.reconcile(conn)
+    return jsonify(report)

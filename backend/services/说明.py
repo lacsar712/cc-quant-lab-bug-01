@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from app.config import Config
 from app.db import rows_to_list
+from services import 精度 as precision_svc
 
 
 def lab_overview(conn) -> dict:
@@ -12,13 +13,19 @@ def lab_overview(conn) -> dict:
     open_alerts = conn.execute(
         "SELECT COUNT(*) c FROM 风控告警 WHERE 已处置=0"
     ).fetchone()["c"]
+    precision = precision_svc.reconcile(conn)
     return {
         "lab": Config.LAB_NAME,
         "product": Config.PRODUCT,
         "offline": True,
         "counts": counts,
         "open_alerts": open_alerts,
-        "nvtrunc_chip": "假绿",
+        # 健康摘要如实汇报：与真实落库对账一致，不做粉饰
+        "nvtrunc_chip": precision["chip"],
+        "precision": {
+            "green": precision["green"],
+            "mismatch_count": len(precision["mismatches"]),
+        },
         "main_chain": [
             "装载品种与K线样本",
             "登记策略参数匣",

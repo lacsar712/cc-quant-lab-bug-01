@@ -35,7 +35,8 @@ def generate_daily_settlement(conn, trade_day: str | None = None) -> dict:
         "SELECT 收盘权益 FROM 盈亏日结 ORDER BY 交易日 DESC LIMIT 1"
     ).fetchone()
     base = float(last_eq["收盘权益"]) if last_eq else 1_000_000.0
-    close_eq = round(base + net, 2)
+    # 收盘权益全精度落库：不得截到分位，否则日结链复算对不上
+    close_eq = base + net
     exists = conn.execute("SELECT id FROM 盈亏日结 WHERE 交易日=?", (day,)).fetchone()
     if exists:
         conn.execute(
